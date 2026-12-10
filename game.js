@@ -4,6 +4,7 @@ const btnUp = document.querySelector('#up');
 const btnLeft = document.querySelector('#left');
 const btnRight = document.querySelector('#right');
 const btnDown = document.querySelector('#down');
+const btnRestart = document.querySelector('#restart');
 const spanLives = document.querySelector('#lives');
 const spanTime = document.querySelector('#time');
 const spanRecord = document.querySelector('#record');
@@ -13,8 +14,8 @@ let elementsSize;
 let level = 0;
 let lives = 3;
 let timeStart;
-let timePlayer;
 let timeInterval;
+let runFinished = false;
 const playerPosition = {
   x: undefined,
   y: undefined,
@@ -27,46 +28,51 @@ let enemyPositions = [];
 window.addEventListener('load', setCanvasSize);
 window.addEventListener('resize', setCanvasSize);
 
-function fixNumber(n) {
-  return Number(n.toFixed(2));
+function stopTimer() {
+  if (timeInterval !== undefined) {
+    clearInterval(timeInterval);
+    timeInterval = undefined;
+  }
+}
+
+function restartGame() {
+  stopTimer();
+  level = 0;
+  lives = 3;
+  timeStart = undefined;
+  runFinished = false;
+  playerPosition.x = undefined;
+  playerPosition.y = undefined;
+  pResult.textContent = 'Nueva partida';
+  startGame();
 }
 
 function setCanvasSize() {
-  if (window.innerHeight > window.innerWidth) {
-    canvasSize = window.innerWidth * 0.8;
-    canvasSize = window.innerWidth * 0.7;
-  } else {
-    canvasSize = window.innerHeight * 0.8;
-    canvasSize = window.innerHeight * 0.7;
-  }
-
-  canvasSize = Number(canvasSize.toFixed(0));
-
-  canvas.setAttribute('width', canvasSize);
-  canvas.setAttribute('height', canvasSize);
-
+  const previousSize = elementsSize;
+  canvasSize = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.7);
+  canvas.width = canvasSize;
+  canvas.height = canvasSize;
   elementsSize = canvasSize / 10;
-
-  playerPosition.x = undefined;
-  playerPosition.y = undefined;
+  if (previousSize && playerPosition.x !== undefined) {
+    playerPosition.x = Math.round(playerPosition.x / previousSize) * elementsSize;
+    playerPosition.y = Math.round(playerPosition.y / previousSize) * elementsSize;
+  }
   startGame();
 }
 
 function startGame() {
-  console.log({ canvasSize, elementsSize });
-  // console.log(window.innerWidth, window.innerHeight);
-
   game.font = elementsSize + 'px Verdana';
   game.textAlign = 'end';
   const map = maps[level];
   if (!map) {
-    gameWin();
+    if (!runFinished) gameWin();
     return;
   }
-  if (!timeStart) {
+  if (!runFinished && timeStart === undefined) {
     timeStart = Date.now();
-    timeInterval = setInterval(showTime, 100);
+    showTime();
     showRecord();
+    timeInterval = setInterval(showTime, 100);
   }
   
   const mapRows = map.trim().split('\n');
@@ -101,6 +107,10 @@ function startGame() {
       game.fillText(emoji, posX, posY);
     });
   });
+  if (runFinished) {
+    game.fillText(emojis['PLAYER'], playerPosition.x, playerPosition.y);
+    return;
+  }
   movePlayer();
 }
 function movePlayer() {
@@ -110,6 +120,7 @@ function movePlayer() {
   
   if (giftCollision) {
     levelWin();
+    return;
   }
   const enemyCollision = enemyPositions.find(enemy => {
     const enemyCollisionX = enemy.x.toFixed(3) == playerPosition.x.toFixed(3);
@@ -119,44 +130,47 @@ function movePlayer() {
   
   if (enemyCollision) {
     levelFail();
+    return;
   }
   game.fillText(emojis['PLAYER'], playerPosition.x, playerPosition.y);
 }
 function levelWin() {
-  console.log('Subiste de nivel');
+  if (level === maps.length - 1) {
+    game.fillText(emojis['PLAYER'], playerPosition.x, playerPosition.y);
+    gameWin();
+    return;
+  }
   level++;
   startGame();
 }
+function finishRun() {
+  runFinished = true;
+  showTime();
+  stopTimer();
+}
 function levelFail() {
-  console.log('Chocaste contra un enemigo :(');
   lives--;
-  
-  if (lives <= 0) {
-    level = 0;
-    lives = 3;
-    timeStart = undefined;
+  if (lives === 0) {
+    showLives();
+    finishRun();
+    pResult.textContent = 'Sin vidas. Pulsa Reiniciar para jugar de nuevo.';
+    return;
   }
   playerPosition.x = undefined;
   playerPosition.y = undefined;
   startGame();
 }
 function gameWin() {
-  console.log('¡Terminaste el juego!');
-  clearInterval(timeInterval);
+  finishRun();
   const recordTime = localStorage.getItem('record_time');
-  const playerTime = Date.now() - timeStart;
-  if (recordTime) {
-    if (recordTime >= playerTime) {
-      localStorage.setItem('record_time', playerTime);
-      pResult.innerHTML = 'SUPERASTE EL RECORD :)';
-    } else {
-      pResult.innerHTML = 'lo siento, no superaste el records :(';
-    }
-  } else {
+  const playerTime = Number(spanTime.textContent);
+  if (recordTime === null || playerTime < Number(recordTime)) {
     localStorage.setItem('record_time', playerTime);
-    pResult.innerHTML = 'Primera vez? Muy bien, pero ahora trata de superar tu tiempo :)';
+    showRecord();
+    pResult.textContent = '¡Terminaste! Nuevo récord. Pulsa Reiniciar para volver a jugar.';
+  } else {
+    pResult.textContent = '¡Terminaste! Pulsa Reiniciar para intentar superar tu récord.';
   }
-  console.log({recordTime, playerTime});
 }
 function showLives() {
   const heartsArray = Array(lives).fill(emojis['HEART']); // [1,2,3]
@@ -165,56 +179,37 @@ function showLives() {
   heartsArray.forEach(heart => spanLives.append(heart));
 }
 function showTime() {
-  spanTime.innerHTML = Date.now() - timeStart;
+  spanTime.textContent = Date.now() - timeStart;
 }
 function showRecord() {
-  spanRecord.innerHTML = localStorage.getItem('record_time');
+  spanRecord.textContent = localStorage.getItem('record_time') ?? '—';
 }
-window.addEventListener('keydown', moveByKeys);
-btnUp.addEventListener('click', moveUp);
-btnLeft.addEventListener('click', moveLeft);
-btnRight.addEventListener('click', moveRight);
-btnDown.addEventListener('click', moveDown);
-function moveByKeys(event) {
-  if (event.key == 'ArrowUp') moveUp();
-  else if (event.key == 'ArrowLeft') moveLeft();
-  else if (event.key == 'ArrowRight') moveRight();
-  else if (event.key == 'ArrowDown') moveDown();
+
+const directions = {
+  ArrowUp: [0, -1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowDown: [0, 1],
+};
+
+function move(dx, dy) {
+  if (runFinished || playerPosition.x === undefined) return;
+  const col = Math.round(playerPosition.x / elementsSize) + dx;
+  const row = Math.round(playerPosition.y / elementsSize) + dy;
+  if (col < 1 || col > 10 || row < 1 || row > 10) return;
+  playerPosition.x = col * elementsSize;
+  playerPosition.y = row * elementsSize;
+  startGame();
 }
-function moveUp() {
-  console.log('Me quiero mover hacia arriba');
-  if ((playerPosition.y - elementsSize) < elementsSize) {
-    console.log('OUT');
-  } else {
-    playerPosition.y -= elementsSize;
-    startGame();
-  }
-}
-function moveLeft() {
-  console.log('Me quiero mover hacia izquierda');
-  if ((playerPosition.x - elementsSize) < elementsSize) {
-    console.log('OUT');
-  } else {
-    playerPosition.x -= elementsSize;
-    startGame();
-  }
-}
-function moveRight() {
-  console.log('Me quiero mover hacia derecha');
-  if ((playerPosition.x + elementsSize) > canvasSize) {
-    console.log('OUT');
-  } else {
-    playerPosition.x += elementsSize;
-    startGame();
-  }
-}
-function moveDown() {
-  console.log('Me quiero mover hacia abajo');
-  
-  if ((playerPosition.y + elementsSize) > canvasSize) {
-    console.log('OUT');
-  } else {
-    playerPosition.y += elementsSize;
-    startGame();
-  }
-}
+
+window.addEventListener('keydown', (event) => {
+  const direction = directions[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  move(...direction);
+});
+btnUp.addEventListener('click', () => move(...directions.ArrowUp));
+btnLeft.addEventListener('click', () => move(...directions.ArrowLeft));
+btnRight.addEventListener('click', () => move(...directions.ArrowRight));
+btnDown.addEventListener('click', () => move(...directions.ArrowDown));
+btnRestart.addEventListener('click', restartGame);

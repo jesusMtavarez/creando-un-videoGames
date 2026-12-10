@@ -64,3 +64,9 @@
     button { margin-top: 5px; }
     #up, #down { margin-left: 100%; margin-right: 100%; }
   }
+
+  #restart {
+    width: auto;
+    min-height: 44px;
+    margin-top: 8px;
+  }
